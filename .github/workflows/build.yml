@@ -53,7 +53,7 @@ jobs:
         run: |
           P="$HOME/pmbootstrap/pmbootstrap.py"
           mkdir -p "$HOME/.config"
-          echo W3BtYm9vdHN0cmFwXQphcG9ydHMgPSAvaG9tZS9ydW5uZXIvLmxvY2FsL3Zhci9wbWJvb3RzdHJhcC9jYWNoZV9naXQvcG1hcG9ydHMKYXV0b196YXBfbWlzY29uZmlndXJlZF9jaHJvb3RzID0geWVzCmJvb3Rfc2l6ZSA9IDUxMgpidWlsZF9kZWZhdWx0X2RldmljZV9hcmNoID0gRmFsc2UKYnVpbGRfcGtnc19vbl9pbnN0YWxsID0gRmFsc2UKY2NhY2hlX3NpemUgPSA1RwpjaGFubmVsID0gdjI2LjEyCmRldmljZSA9IHFjb20tbXNtODkxNgpleHRyYV9wYWNrYWdlcyA9IG5vbmUKZXh0cmFfc3BhY2UgPSAwCmhvc3RuYW1lID0gcWNvbS1tc204OTE2CmlzX2RlZmF1bHRfY2hhbm5lbCA9IEZhbHNlCmpvYnMgPSA0Cmtlcm5lbCA9IHN0YWJsZQprZXltYXAgPQpsb2NhbGUgPSBlbl9VUy5VVEYtOApxZW11X3JlZGlyX3N0ZGlvID0gRmFsc2UKc2VydmljZV9tYW5hZ2VyID0gc3lzdGVtZApzc2hfa2V5cyA9IEZhbHNlCnN1ZG9fdGltZXIgPSBGYWxzZQp0aW1lem9uZSA9IEdNVAp1aSA9IHBob3NoCnVpX2V4dHJhcyA9IEZhbHNlCnVzZXIgPSB1c2VyCndvcmsgPSAvaG9tZS9ydW5uZXIvLmxvY2FsL3Zhci9wbWJvb3RzdHJhcApbcHJvdmlkZXJzXQpbbWlycm9yc10KYWxwaW5lID0gaHR0cDovL2Nkbi5hbHBpbmVsaW51eC5vcmcvCmFscGluZV9jdXN0b20gPSBub25lCnBvc3RtYXJrZXRvcyA9IGh0dHBzOi8vbWlycm9yLm51cmEuZWNvL3Bvc3RtYXJrZXRvcy8KcG9zdG1hcmtldG9zX2N1c3RvbSA9IG5vbmUKc3lzdGVtZCA9IGh0dHBzOi8vbWlycm9yLm51cmEuZWNvL3Bvc3RtYXJrZXRvcy9leHRyYS1yZXBvcy9zeXN0ZW1kLwpzeXN0ZW1kX2N1c3RvbSA9IG5vbmUK | base64 -d > "$HOME/.config/pmbootstrap_v3.cfg"
+          echo W3BtYm9vdHN0cmFwXQphcG9ydHMgPSAvaG9tZS9ydW5uZXIvLmxvY2FsL3Zhci9wbWJvb3RzdHJhcC9jYWNoZV9naXQvcG1hcG9ydHMKYXV0b196YXBfbWlzY29uZmlndXJlZF9jaHJvb3RzID0geWVzCmJvb3Rfc2l6ZSA9IDY0CmJ1aWxkX2RlZmF1bHRfZGV2aWNlX2FyY2ggPSBGYWxzZQpidWlsZF9wa2dzX29uX2luc3RhbGwgPSBGYWxzZQpjY2FjaGVfc2l6ZSA9IDVHCmNoYW5uZWwgPSB2MjYuMTIKZGV2aWNlID0gcWNvbS1tc204OTE2CmV4dHJhX3BhY2thZ2VzID0gbm9uZQpleHRyYV9zcGFjZSA9IDAKaG9zdG5hbWUgPSBxY29tLW1zbTg5MTYKaXNfZGVmYXVsdF9jaGFubmVsID0gRmFsc2UKam9icyA9IDQKa2VybmVsID0gc3RhYmxlCmtleW1hcCA9CmxvY2FsZSA9IGVuX1VTLlVURi04CnFlbXVfcmVkaXJfc3RkaW8gPSBGYWxzZQpzZXJ2aWNlX21hbmFnZXIgPSBzeXN0ZW1kCnNzaF9rZXlzID0gRmFsc2UKc3Vkb190aW1lciA9IEZhbHNlCnRpbWV6b25lID0gR01UCnVpID0gcGhvc2gKdWlfZXh0cmFzID0gRmFsc2UKdXNlciA9IHVzZXIKd29yayA9IC9ob21lL3J1bm5lci8ubG9jYWwvdmFyL3BtYm9vdHN0cmFwCltwcm92aWRlcnNdClttaXJyb3JzXQphbHBpbmUgPSBodHRwOi8vY2RuLmFscGluZWxpbnV4Lm9yZy8KYWxwaW5lX2N1c3RvbSA9IG5vbmUKcG9zdG1hcmtldG9zID0gaHR0cHM6Ly9taXJyb3IubnVyYS5lY28vcG9zdG1hcmtldG9zLwpwb3N0bWFya2V0b3NfY3VzdG9tID0gbm9uZQpzeXN0ZW1kID0gaHR0cHM6Ly9taXJyb3IubnVyYS5lY28vcG9zdG1hcmtldG9zL2V4dHJhLXJlcG9zL3N5c3RlbWQvCnN5c3RlbWRfY3VzdG9tID0gbm9uZQ== | base64 -d > "$HOME/.config/pmbootstrap_v3.cfg"
           echo "===== config written ====="
           cat "$HOME/.config/pmbootstrap_v3.cfg"
           echo "===== init (non-interactive) ====="
@@ -67,6 +67,25 @@ jobs:
         run: |
           P="$HOME/pmbootstrap/pmbootstrap.py"
           python3 "$P" install --password 147147
+
+      - name: Slim rootfs to fit USERDATA (~2GB)
+        run: |
+          P="$HOME/pmbootstrap/pmbootstrap.py"
+          echo "=== packages before ==="
+          python3 "$P" chroot -r -- apk info -vv 2>/dev/null | wc -l || true
+          # Remove heavy packages not needed for a basic Phosh phone:
+          # firefox-esr (~230MB), webkit2gtk/javascriptcore (~115MB),
+          # mesa LLVM compiler backend (~170MB), presage predictive db (~23MB)
+          for pkg in firefox-esr webkit2gtk-4.1 webkit2gtk-6.0 javascriptcoregtk-4.1 \
+                     javascriptcoregtk-6.0 mesa-dri-gallium libllvm23 libLLVM \
+                     presage chatterbot; do
+            echo "--- removing $pkg ---"
+            python3 "$P" chroot -r -- apk del -r "$pkg" 2>&1 | tail -5 || true
+          done
+          # Drop translation catalogs, docs, man pages, apk cache
+          python3 "$P" chroot -r -- sh -c 'rm -rf /usr/share/man /usr/share/doc /var/cache/apk/* /usr/share/locale/* /usr/share/help/*; mkdir -p /usr/share/locale/en_US' 2>&1 | tail -5 || true
+          echo "=== disk usage after slim ==="
+          python3 "$P" chroot -r -- sh -c 'du -sh /usr /var 2>/dev/null' 2>&1 | tail -5 || true
 
       - name: Export image
         run: |
