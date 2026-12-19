@@ -4,10 +4,16 @@ name: Build Linux Phosh for SM-G6000 (qcom-msm8916)
 # Finished image appears in the run's Artifacts section.
 
 on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/build.yml'
+      - 'BUILD_TRIGGER'
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: write
 
 jobs:
   build:
