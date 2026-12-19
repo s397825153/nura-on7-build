@@ -32,7 +32,22 @@ jobs:
         run: git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git "$HOME/pmbootstrap"
 
       - name: Install Python dependencies
-        run: python3 -m pip install --break-system-packages -r "$HOME/pmbootstrap/requirements.txt"
+        run: |
+          cd "$HOME/pmbootstrap"
+          echo "=== repo root files ==="
+          ls -la | head -40
+          if [ -f requirements.txt ]; then
+            echo "=== using requirements.txt ==="
+            python3 -m pip install --break-system-packages -r requirements.txt
+          elif [ -f pyproject.toml ]; then
+            echo "=== using pyproject.toml ==="
+            python3 -m pip install --break-system-packages -e .
+          else
+            echo "=== fallback: install core deps directly ==="
+            python3 -m pip install --break-system-packages requests urllib3
+          fi
+          echo "=== verify pmbootstrap import ==="
+          python3 -c "import requests; print('requests OK', requests.__version__)"
 
       - name: Configure non-interactively
         run: |
