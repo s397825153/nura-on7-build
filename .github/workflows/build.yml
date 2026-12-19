@@ -1,0 +1,103 @@
+name: Build Linux Phosh for SM-G6000 (qcom-msm8916)
+
+# Trigger: Actions -> "Build Linux Phosh for SM-G6000" -> Run workflow
+# Finished image appears in the run's Artifacts section.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            git python3 python3-pip openssl sudo kpartx multipath-tools \
+            e2fsprogs parted qemu-user-static binfmt-support \
+            device-tree-compiler rsync curl wget
+
+      - name: Clone pmbootstrap
+        run: git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git "$HOME/pmbootstrap"
+
+      - name: Install Python dependencies
+        run: python3 -m pip install --break-system-packages -r "$HOME/pmbootstrap/requirements.txt"
+
+      - name: Configure non-interactively
+        run: |
+          P="$HOME/pmbootstrap/pmbootstrap.py"
+          mkdir -p "$HOME/.config"
+          cat > "$HOME/.config/pmbootstrap_v3.cfg" <<EOF
+[pmbootstrap]
+aports = $HOME/.local/var/pmbootstrap/cache_git/pmaports
+auto_zap_misconfigured_chroots = yes
+boot_size = 512
+build_default_device_arch = False
+build_pkgs_on_install = False
+ccache_size = 5G
+channel = edge
+device = qcom-msm8916
+extra_packages = none
+extra_space = 0
+hostname = qcom-msm8916
+is_default_channel = True
+jobs = 4
+kernel = stable
+keymap =
+locale = en_US.UTF-8
+qemu_redir_stdio = False
+service_manager = systemd
+ssh_keys = False
+sudo_timer = False
+timezone = GMT
+ui = phosh
+ui_extras = False
+user = user
+work = $HOME/.local/var/pmbootstrap
+[providers]
+[mirrors]
+alpine = http://cdn.alpinelinux.org/
+alpine_custom = none
+postmarketos = https://mirror.nura.eco/postmarketos/
+postmarketos_custom = none
+systemd = https://mirror.nura.eco/postmarketos/extra-repos/systemd/
+systemd_custom = none
+EOF
+          echo "===== config written ====="
+          cat "$HOME/.config/pmbootstrap_v3.cfg"
+          echo "===== init (non-interactive) ====="
+          yes '' | python3 "$P" --details-to-stdout init
+          echo "===== ensure device ====="
+          python3 "$P" config device qcom-msm8916
+          python3 "$P" config ui phosh
+          python3 "$P" status
+
+      - name: Build rootfs
+        run: |
+          P="$HOME/pmbootstrap/pmbootstrap.py"
+          python3 "$P" install --password 147147
+
+      - name: Export image
+        run: |
+          cd "$HOME"
+          python3 "$HOME/pmbootstrap/pmbootstrap.py" export
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p "$HOME/artifacts"
+          find "$HOME" -type f -name '*.img' -size +100M \
+            -not -path '*/artifacts/*' -exec cp -v {} "$HOME/artifacts/" \; 2>/dev/null || true
+          find "$HOME/artifacts" -type f -exec ls -lh {} \;
+
+      - name: Upload image
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-phosh-sm-g6000
+          path: /home/runner/artifacts/*
+          retention-days: 90
+          if-no-files-found: error
