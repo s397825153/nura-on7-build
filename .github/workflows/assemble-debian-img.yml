@@ -1,0 +1,118 @@
+name: Assemble Debian p26 image for SM-G6000
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: 'Run ID of build-debian.yml that produced debian-rootfs-trixie'
+        required: true
+        default: '50618024767'
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  assemble:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            e2fsprogs dosfstools sfdisk fdisk zstd qemu-user-static binfmt-support
+
+      - name: Download Debian rootfs artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.event.inputs.source_run_id }}
+        run: |
+          echo "Fetching artifacts from run $RUN_ID"
+          ARTS=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/$RUN_ID/artifacts")
+          URL=$(echo "$ARTS" | python3 -c 'import sys,json; d=json.load(sys.stdin); print([a["archive_download_url"] for a in d["artifacts"] if a["name"]=="debian-rootfs-trixie"][0])')
+          curl -sL -H "Authorization: Bearer $GH_TOKEN" -o rootfs.zip "$URL"
+          unzip -o rootfs.zip -d /home/runner/
+          ls -lh /home/runner/debian-rootfs.tar.gz
+
+      - name: Build root partition image (ext4)
+        run: |
+          set -e
+          cd /home/runner
+          # root partition: 5066752 sectors * 512 = 2594189824 bytes (~2.47G)
+          ROOT_SECTORS=5066752
+          ROOT_BYTES=$((ROOT_SECTORS * 512))
+          truncate -s $ROOT_BYTES root.img
+          sudo mkfs.ext4 -F -L pmOS_root -U d39919ea-0b7d-41d6-9fb0-c061b21a12cf root.img
+          sudo mkdir -p mnt/root
+          sudo mount -o loop root.img mnt/root
+          sudo tar --xattrs --acls -xzf debian-rootfs.tar.gz -C mnt/root
+          sudo sync
+          sudo umount mnt/root
+          echo "=== root.img done ==="
+          sudo e2fsck -fn root.img | tail -5 || true
+
+      - name: Build boot partition image (from repo payload)
+        run: |
+          set -e
+          cd /home/runner
+          # boot partition same as known-good image: 997376 sectors (~487M) ext2
+          mkdir -p bootpayload
+          sudo tar -xzf "$GITHUB_WORKSPACE/payload/boot-files.tar.gz" -C bootpayload
+          ls -la bootpayload
+          BOOT_SECTORS=997376
+          truncate -s $((BOOT_SECTORS * 512)) boot.img
+          sudo mkfs.ext2 -F -L pmOS_boot -U afb46074-3f4a-41c4-b044-4ddb2d29857b boot.img
+          sudo mkdir -p mnt/boot
+          sudo mount -o loop boot.img mnt/boot
+          sudo cp -a bootpayload/. mnt/boot/
+          sudo sync
+          sudo umount mnt/boot
+          echo "=== boot.img done ==="
+
+      - name: Assemble full p26 image (MBR)
+        run: |
+          set -e
+          cd /home/runner
+          # total 5.2G like original: 10895320 sectors. Use 2-part layout matching stock.
+          # p1 boot: start 2048, size 997376 ; p2 root: start 999424, size 5066752
+          TOTAL=$((10895320 * 512))
+          truncate -s $TOTAL p26-debian.img
+          cat > /home/runner/part.sfdisk <<'EOF'
+          label: dos
+          label-id: 0xdaad15b5
+          device: p26-debian.img
+          unit: sectors
+
+          p26-debian.img1 : start=2048, size=997376, type=83, bootable
+          p26-debian.img2 : start=999424, size=5066752, type=83
+          EOF
+          sudo sfdisk p26-debian.img < /home/runner/part.sfdisk
+          # write partitions at byte offsets
+          sudo dd if=boot.img of=p26-debian.img bs=512 seek=2048 conv=notrunc status=none
+          sudo dd if=root.img of=p26-debian.img bs=512 seek=999424 conv=notrunc status=none
+          sync
+          echo "=== final image ==="
+          ls -lh p26-debian.img
+          sudo sfdisk -l p26-debian.img
+          sudo fdisk -l p26-debian.img | tail -8
+
+      - name: Compress and upload image
+        run: |
+          cd /home/runner
+          zstd -1 --rm p26-debian.img
+          ls -lh p26-debian.img.zst
+          md5sum p26-debian.img.zst
+
+      - name: Upload image
+        uses: actions/upload-artifact@v4
+        with:
+          name: p26-debian-img
+          path: /home/runner/p26-debian.img.zst
+          retention-days: 90
+          if-no-files-found: error
