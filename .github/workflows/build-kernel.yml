@@ -65,10 +65,26 @@ jobs:
         run: |
           cd "$HOME/kernel"
           cp "$GITHUB_WORKSPACE/panel/kernel.config" .config
-          # enable new panel driver as built-in
-          echo 'CONFIG_DRM_PANEL_SAMSUNG_S6D7AA0X62_BV050HDM=y' >> .config
+          # Force the ENTIRE display stack built-in (=y). Modules (=m) would need
+          # matching .ko in initramfs, which we do not ship -> black screen.
+          for c in CONFIG_DRM CONFIG_DRM_KMS_HELPER CONFIG_DRM_FBDEV_EMULATION \
+                   CONFIG_DRM_MIPI_DSI CONFIG_DRM_GEM_DMA_HELPER CONFIG_DRM_GEM_SHMEM_HELPER \
+                   CONFIG_DRM_DISPLAY_HELPER CONFIG_DRM_BRIDGE CONFIG_DRM_DISPLAY_CONNECTOR \
+                   CONFIG_DRM_SCHED CONFIG_DRM_EXEC CONFIG_DRM_MSM CONFIG_DRM_MSM_MDSS \
+                   CONFIG_DRM_MSM_MDP5 CONFIG_DRM_MSM_DSI CONFIG_DRM_MSM_DSI_28NM_PHY \
+                   CONFIG_DRM_MSM_GPU_STATE CONFIG_DRM_PANEL CONFIG_DRM_PANEL_MSM8916_GENERATED \
+                   CONFIG_DRM_PANEL_SAMSUNG_S6D7AA0X62_BV050HDM CONFIG_FB CONFIG_FB_EFI \
+                   CONFIG_FRAMEBUFFER_CONSOLE; do
+            sed -i "s/^# $c is not set/$c=y/; s/^$c=m/$c=y/" .config
+            grep -q "^$c=y" .config || echo "$c=y" >> .config
+          done
           make ARCH=arm64 LLVM=1 olddefconfig
-          grep -E 'CONFIG_DRM_PANEL_SAMSUNG_S6D7AA0X62_BV050HDM|CONFIG_DRM_MSM=|CONFIG_DRM_PANEL_MSM8916_GENERATED' .config
+          echo "=== ASSERT display stack built-in ==="
+          grep -E '^CONFIG_(DRM|DRM_MSM|DRM_MSM_MDSS|DRM_MSM_DSI|DRM_MIPI_DSI|DRM_PANEL_MSM8916_GENERATED|DRM_PANEL_SAMSUNG_S6D7AA0X62_BV050HDM|FB)=' .config
+          # hard fail if any critical piece is a module or missing
+          for c in CONFIG_DRM_MSM CONFIG_DRM_PANEL_SAMSUNG_S6D7AA0X62_BV050HDM; do
+            grep -q "^$c=y" .config || { echo "FATAL: $c is not built-in!"; exit 1; }
+          done
 
       - name: Build kernel
         run: |
@@ -85,6 +101,8 @@ jobs:
           cp arch/arm64/boot/dts/qcom/msm8916-samsung-on7.dtb "$HOME/out/msm8916-samsung-on7.dtb"
           echo "=== on7 dtb display nodes check ==="
           strings "$HOME/out/msm8916-samsung-on7.dtb" | grep -iE 's6d7aa0x62|panel|mdss_dsi0' | head -10
+          echo "=== verify display drivers are BUILT-IN (no .ko dependency) ==="
+          strings "$HOME/out/vmlinuz" | grep -iE 's6d7aa0x62|msm_drm|mdss_dsi' | head -10
           ls -lah "$HOME/out/"
 
       - name: Upload kernel
