@@ -224,8 +224,11 @@ static int pm8916_bms_vm_battery_resume(struct platform_device *pdev)
 	bat->last_ocv = tmp * 300;
 	bat->fake_ocv = bat->last_ocv;
 	/* G6000 fix: if OCV reg bogus on resume, keep previous or use vbat */
-	if (bat->info && bat->fake_ocv < bat->info->voltage_min_design_uv)
-		bat->fake_ocv = max(bat->vbat_now, bat->info->voltage_min_design_uv);
+	if (bat->info && bat->fake_ocv < bat->info->voltage_min_design_uv) {
+		bat->fake_ocv = bat->vbat_now;
+		if ((int)bat->fake_ocv < bat->info->voltage_min_design_uv)
+			bat->fake_ocv = (unsigned int)bat->info->voltage_min_design_uv;
+	}
 	ret = regmap_write(bat->regmap, bat->reg + PM8916_SEC_ACCESS, PM8916_SEC_MAGIC);
 	if (ret) goto error;
 	ret = regmap_write(bat->regmap, bat->reg + PM8916_BMS_VM_MODE_CTL, PM8916_BMS_VM_MODE_NORMAL);
