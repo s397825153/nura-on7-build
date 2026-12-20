@@ -63,8 +63,10 @@ jobs:
       - name: Build ONLY bms module
         run: |
           cd "$HOME/kernel"
+          # Build just the one .ko target (not all modules in the dir), and let
+          # modpost warn instead of erroring on unrelated modules' symbols.
           make -j4 ARCH=arm64 LLVM=1 HOSTLDFLAGS="-fuse-ld=lld" KBUILD_BUILD_VERSION=8 \
-            M=drivers/power/supply modules 2>&1 | tee build.log | tail -40
+            KBUILD_MODPOST_WARN=1 M=drivers/power/supply pm8916_bms_vm.ko 2>&1 | tee build.log | tail -40
           echo "=== built files ==="
           find drivers/power/supply -name 'pm8916_bms_vm.ko*' -ls
           echo "=== vermagic ==="
