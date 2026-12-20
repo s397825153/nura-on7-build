@@ -181,7 +181,7 @@
 		reg = <0>;
 		compatible = "samsung,s6d7aa0x62-bv050hdm";
 		vdd3-supply = <&reg_panel_vdd3>;
-		vci-supply = <&pm8916_l17>;
+		vci-supply = <&pm8916_l6>;
 		reset-gpios = <&tlmm 25 GPIO_ACTIVE_LOW>;
 
 		port {
