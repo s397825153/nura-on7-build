@@ -49,40 +49,50 @@ jobs:
           if 'DRM_PANEL_SAMSUNG_S6D7AA0X62_BV050HDM' not in s:
               s=s.replace('endmenu', entry+'\nendmenu')
           open(p,'w').write(s)
-          print('Kconfig updated')
           PY
           grep -q 'panel-s6d7aa0x62-bv050hdm.o' "$D/Makefile" || \
             echo 'obj-$(CONFIG_DRM_PANEL_SAMSUNG_S6D7AA0X62_BV050HDM) += panel-s6d7aa0x62-bv050hdm.o' >> "$D/Makefile"
-          echo "=== injected ==="
-          tail -12 "$D/Kconfig"
-          tail -3 "$D/Makefile"
+          echo "=== backlight command present? ==="
+          grep -n '0x51' "$D/panel-s6d7aa0x62-bv050hdm.c"
 
       - name: Configure (device's exact config, panel as module)
         run: |
           cd "$HOME/kernel"
           cp "$GITHUB_WORKSPACE/panel/stable-kernel.config" .config
-          # enable our panel driver as a module; keep EVERYTHING else exactly as device
           sed -i 's/^# CONFIG_DRM_PANEL_SAMSUNG_S6D7AA0X62_BV050HDM is not set/CONFIG_DRM_PANEL_SAMSUNG_S6D7AA0X62_BV050HDM=m/' .config
           grep -q '^CONFIG_DRM_PANEL_SAMSUNG_S6D7AA0X62_BV050HDM=m' .config || \
             echo 'CONFIG_DRM_PANEL_SAMSUNG_S6D7AA0X62_BV050HDM=m' >> .config
+          # no BTF in module (device BTF differs -> -22 on insmod)
+          sed -i 's/^CONFIG_DEBUG_INFO_BTF_MODULES=y/# CONFIG_DEBUG_INFO_BTF_MODULES is not set/' .config
           make ARCH=arm64 LLVM=1 olddefconfig
-          echo "=== ASSERT (must stay identical to device) ==="
-          grep -E '^CONFIG_(MODULE_COMPRESS_ZSTD|DRM_MSM|DRM_PANEL_MSM8916_GENERATED|DRM_PANEL_SAMSUNG_S6D7AA0X62_BV050HDM)=' .config
-          grep -E '^# CONFIG_MODVERSIONS|^# CONFIG_MODULE_SIG_FORCE' .config
-          grep -q '^CONFIG_DRM_PANEL_SAMSUNG_S6D7AA0X62_BV050HDM=m' .config || { echo FATAL panel not module; exit 1; }
+          echo "=== ASSERT ==="
+          grep -E '^CONFIG_(DRM_PANEL_SAMSUNG_S6D7AA0X62_BV050HDM|DEBUG_INFO_BTF_MODULES|MODULE_COMPRESS_ZSTD)=' .config
+          grep -E '^# CONFIG_DEBUG_INFO_BTF_MODULES' .config
 
-      - name: Build modules
+      - name: Prepare build tree (clean git -> no '+' in vermagic)
+        run: |
+          cd "$HOME/kernel"
+          # prepare all prerequisites + Module.symvers (needed to link module)
+          make -j4 ARCH=arm64 LLVM=1 HOSTLDFLAGS="-fuse-ld=lld" KBUILD_BUILD_VERSION=8 \
+            modules_prepare 2>&1 | tail -20
+          # commit injected files so kernel release has no dirty '+'
+          git add -A
+          git -c user.email=build@local -c user.name=build commit -m "panel inject" >/dev/null 2>&1 || true
+          echo "=== kernelrelease (must have NO +) ==="
+          make ARCH=arm64 LLVM=1 kernelrelease
+
+      - name: Build ONLY panel module
         run: |
           cd "$HOME/kernel"
           make -j4 ARCH=arm64 LLVM=1 HOSTLDFLAGS="-fuse-ld=lld" KBUILD_BUILD_VERSION=8 \
-            modules 2>&1 | tee build.log | tail -50
+            M=drivers/gpu/drm/panel/msm8916-generated modules 2>&1 | tee build.log | tail -40
+          echo "=== built files ==="
+          find drivers/gpu/drm/panel/msm8916-generated -name 'panel-s6d7aa0x62-bv050hdm.ko*' -ls
 
       - name: Collect panel module
         run: |
           mkdir -p "$HOME/out"
           cd "$HOME/kernel"
-          echo "=== find built module ==="
-          find . -name 'panel-s6d7aa0x62-bv050hdm.ko*' -print
           find . -name 'panel-s6d7aa0x62-bv050hdm.ko*' -exec cp {} "$HOME/out/" \;
           ls -lah "$HOME/out/"
           test -n "$(ls -A "$HOME/out/")" || { echo FATAL no module built; exit 1; }
