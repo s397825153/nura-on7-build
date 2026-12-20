@@ -53,12 +53,15 @@ jobs:
       - name: Prepare build tree (clean git -> no '+' in vermagic)
         run: |
           cd "$HOME/kernel"
-          make -j4 ARCH=arm64 LLVM=1 HOSTLDFLAGS="-fuse-ld=lld" KBUILD_BUILD_VERSION=8 \
-            modules_prepare 2>&1 | tail -20
-          git add -A
-          git -c user.email=build@local -c user.name=build commit -m "bms inject" >/dev/null 2>&1 || true
+          # Remove .git so scripts/setlocalversion cannot append '+' (dirty tag
+          # HEAD keeps adding '+', which breaks insmod on the device kernel).
+          # An explicit empty .scmversion pins the localversion to exactly the tag.
+          rm -rf .git
+          : > .scmversion
           echo "=== kernelrelease (must have NO +) ==="
           make ARCH=arm64 LLVM=1 kernelrelease
+          make -j4 ARCH=arm64 LLVM=1 HOSTLDFLAGS="-fuse-ld=lld" KBUILD_BUILD_VERSION=8 \
+            modules_prepare 2>&1 | tail -20
 
       - name: Build ONLY bms module
         run: |
