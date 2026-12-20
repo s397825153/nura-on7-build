@@ -1,0 +1,179 @@
+name: Build Debian trixie arm64 rootfs (Phosh) for SM-G6000
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            debootstrap qemu-user-static binfmt-support
+          sudo update-binfmts --enable qemu-aarch64 || true
+          test -f /proc/sys/fs/binfmt_misc/qemu-aarch64 && echo "binfmt qemu-aarch64 OK" || echo "binfmt check (may be systemd-managed)"
+
+      - name: debootstrap stage 1 (arm64 trixie)
+        run: |
+          export R=/home/runner/debian-rootfs
+          mkdir -p "$R"
+          sudo debootstrap --arch=arm64 --foreign trixie "$R" https://deb.debian.org/debian/
+          echo "=== stage1 done ==="
+          ls "$R" | head
+
+      - name: debootstrap stage 2
+        run: |
+          export R=/home/runner/debian-rootfs
+          sudo cp /etc/resolv.conf "$R/etc/resolv.conf"
+          sudo cp /usr/bin/qemu-aarch64-static "$R/usr/bin/" 2>/dev/null || true
+          sudo chroot "$R" /debootstrap/debootstrap --second-stage
+          echo "=== stage2 done ==="
+          sudo chroot "$R" /bin/bash -c 'cat /etc/os-release | head -3'
+
+      - name: Configure apt and install packages
+        run: |
+          export R=/home/runner/debian-rootfs
+          sudo tee "$R/etc/apt/sources.list" >/dev/null <<'EOF'
+          deb https://deb.debian.org/debian trixie main contrib non-free-firmware
+          deb https://deb.debian.org/debian trixie-updates main contrib non-free-firmware
+          deb https://deb.debian.org/debian-security trixie-security main contrib non-free-firmware
+          EOF
+          sudo mkdir -p "$R/etc/apt/apt.conf.d"
+          sudo tee "$R/etc/apt/apt.conf.d/99-no-recommends" >/dev/null <<'EOF'
+          APT::Install-Recommends "false";
+          EOF
+          sudo chroot "$R" /bin/bash -c '
+          export DEBIAN_FRONTEND=noninteractive
+          export LANG=C.UTF-8
+          mount -t proc proc /proc 2>/dev/null || true
+          apt-get update
+          # core system + locale + font
+          apt-get install -y --no-install-recommends \
+            systemd-sysv init dbus-broker locales ca-certificates \
+            tzdata fonts-noto-cjk fonts-dejavu-core \
+            bash coreutils util-linux procps psmisc \
+            iproute2 iputils-ping net-tools wget curl gnupg \
+            kmod udev \
+            openssh-server network-manager \
+            wireless-tools wpasupplicant \
+            alsa-utils pipewire pipewire-pulse wireplumber \
+            sudo adduser useradd \
+            xz-utils zstd \
+            phosh-core phog \
+            gnome-console epiphany-browser
+          echo "=== packages installed ==="
+          dpkg -l | grep -E "phosh|openssh|network-manager" | head -20
+          '
+
+      - name: Configure system
+        run: |
+          export R=/home/runner/debian-rootfs
+          # hostname / hosts
+          echo "on7-debian" | sudo tee "$R/etc/hostname" >/dev/null
+          sudo tee "$R/etc/hosts" >/dev/null <<'EOF'
+          127.0.0.1 localhost
+          127.0.0.1 on7-debian
+          ::1 localhost ip6-localhost ip6-loopback
+          EOF
+          # locale zh_CN
+          sudo chroot "$R" /bin/bash -c '
+          echo "zh_CN.UTF-8 UTF-8" >> /etc/locale.gen
+          echo "en_US.UTF-8 UTF-8" >> /etc/locale.gen
+          locale-gen
+          echo "LANG=zh_CN.UTF-8" > /etc/locale.conf
+          echo "LANGUAGE=zh_CN:zh:en_US:en" >> /etc/locale.conf
+          ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
+          '
+          # fstab (keep original UUIDs)
+          sudo tee "$R/etc/fstab" >/dev/null <<'EOF'
+          UUID=d39919ea-0b7d-41d6-9fb0-c061b21a12cf / ext4 defaults 0 0
+          UUID=afb46074-3f4a-41c4-b044-4ddb2d29857b /boot ext2 nodev,nosuid,noexec 0 0
+          EOF
+          # user account (uid 10000 to match existing data)
+          sudo chroot "$R" /bin/bash -c '
+          groupadd -g 10000 user 2>/dev/null || true
+          useradd -u 10000 -g 10000 -d /home/user -s /bin/bash -m user 2>/dev/null || true
+          usermod -aG sudo,audio,netdev,plugdev,render,video,input user 2>/dev/null || true
+          echo "user:147147" | chpasswd
+          echo "root:147147" | chpasswd
+          echo "user ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/user
+          chmod 0440 /etc/sudoers.d/user
+          '
+          # enable services
+          sudo chroot "$R" /bin/bash -c '
+          systemctl enable ssh.service 2>/dev/null || true
+          systemctl enable NetworkManager.service 2>/dev/null || true
+          systemctl enable greetd.service 2>/dev/null || true
+          '
+
+      - name: Inject kernel modules, panel, firmware loader
+        run: |
+          export R=/home/runner/debian-rootfs
+          # kernel modules for the mainline 6.12.1 kernel
+          sudo mkdir -p "$R/lib/modules"
+          sudo tar -xzf "$GITHUB_WORKSPACE/payload/modules.tar.gz" -C "$R/lib/modules/"
+          # panel module load config (backlight patch)
+          sudo mkdir -p "$R/etc/modules-load.d"
+          echo "panel_s6d7aa0x62_bv050hdm" | sudo tee "$R/etc/modules-load.d/on7-panel.conf" >/dev/null
+          # firmware loader scripts + systemd units
+          sudo tar -xzf "$GITHUB_WORKSPACE/payload/fwloader.tar.gz" -C "$R/"
+          # copy loader script to /usr/sbin (unit expects that path)
+          sudo cp "$R/usr/bin/msm-firmware-loader.sh" "$R/usr/sbin/msm-firmware-loader.sh" 2>/dev/null || true
+          sudo chroot "$R" /bin/bash -c '
+          chmod +x /usr/bin/msm-firmware-loader.sh /usr/bin/msm-firmware-loader-unpack.sh /usr/sbin/msm-firmware-loader.sh 2>/dev/null || true
+          systemctl enable msm-firmware-loader.service 2>/dev/null || true
+          systemctl enable msm-firmware-loader-unpack.service 2>/dev/null || true
+          depmod -a 6.12.1-msm8916 2>/dev/null || true
+          echo "=== modules injected ==="
+          ls /lib/modules/
+          '
+
+      - name: Configure Phosh autologin session
+        run: |
+          export R=/home/runner/debian-rootfs
+          sudo mkdir -p "$R/etc/systemd/system/greetd.service.d"
+          sudo tee "$R/etc/greetd/config.toml" >/dev/null <<'EOF'
+          [terminal]
+          vt = 1
+
+          [default_session]
+          command = "phog"
+          user = "_greeter"
+          EOF
+          # make greeter session launch phosh for user
+          sudo chroot "$R" /bin/bash -c '
+          getent passwd _greeter >/dev/null || useradd -r -s /usr/sbin/nologin -d /var/lib/_greeter _greeter 2>/dev/null || true
+          mkdir -p /var/lib/_greeter && chown _greeter:_greeter /var/lib/_greeter 2>/dev/null || true
+          '
+
+      - name: Clean up and package
+        run: |
+          export R=/home/runner/debian-rootfs
+          sudo chroot "$R" /bin/bash -c '
+          rm -f /usr/bin/qemu-aarch64-static 2>/dev/null || true
+          apt-get clean
+          rm -rf /var/lib/apt/lists/*
+          rm -rf /debootstrap
+          '
+          cd /home/runner
+          sudo tar --xattrs --acls -czf debian-rootfs.tar.gz -C debian-rootfs .
+          ls -lh debian-rootfs.tar.gz
+          md5sum debian-rootfs.tar.gz
+
+      - name: Upload rootfs
+        uses: actions/upload-artifact@v4
+        with:
+          name: debian-rootfs-trixie
+          path: /home/runner/debian-rootfs.tar.gz
+          retention-days: 90
+          if-no-files-found: error
