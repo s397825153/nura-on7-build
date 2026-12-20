@@ -1,0 +1,96 @@
+name: Build on7 kernel with S6D7AA0 panel driver
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            git clang lld llvm libelf-dev bison flex bc \
+            libssl-dev zlib1g-dev python3 device-tree-compiler
+
+      - name: Clone kernel source
+        run: |
+          cd "$HOME"
+          git clone --depth 1 -b v6.12.1-msm8916 \
+            https://github.com/msm8916-mainline/linux.git kernel
+          cd kernel
+          git apply "$GITHUB_WORKSPACE/panel/kbuild.patch" || true
+
+      - name: Inject panel driver and DTS
+        run: |
+          cd "$HOME/kernel"
+          D=drivers/gpu/drm/panel/msm8916-generated
+          # 1. copy generated driver source
+          cp "$GITHUB_WORKSPACE/panel/panel-s6d7aa0x62-bv050hdm.c" "$D/panel-s6d7aa0x62-bv050hdm.c"
+          # 2. add Kconfig entry (before endmenu)
+          python3 - <<'PY'
+          p='drivers/gpu/drm/panel/msm8916-generated/Kconfig'
+          s=open(p).read()
+          entry='''
+          config DRM_PANEL_SAMSUNG_S6D7AA0X62_BV050HDM
+          	tristate "Samsung S6D7AA0X62 BV050HDM (Galaxy On7 2015)"
+          	depends on DRM_MIPI_DSI
+          	default DRM_PANEL_MSM8916_GENERATED
+          	help
+          	  DRM panel driver for Samsung S6D7AA0X62_BV050HDM 720x1280 panel.
+          '''
+          s=s.replace('endmenu', entry+'\nendmenu')
+          open(p,'w').write(s)
+          print('Kconfig updated')
+          PY
+          # 3. add Makefile entry
+          echo 'obj-$(CONFIG_DRM_PANEL_SAMSUNG_S6D7AA0X62_BV050HDM) += panel-s6d7aa0x62-bv050hdm.o' >> "$D/Makefile"
+          # 4. replace on7 dts
+          cp "$GITHUB_WORKSPACE/panel/on7.dts" arch/arm64/boot/dts/qcom/msm8916-samsung-on7.dts
+          echo "=== injected files ==="
+          ls -la "$D"/panel-s6d7aa0x62-bv050hdm.c
+          tail -12 "$D/Kconfig"
+          tail -3 "$D/Makefile"
+
+      - name: Configure kernel
+        run: |
+          cd "$HOME/kernel"
+          cp "$GITHUB_WORKSPACE/panel/kernel.config" .config
+          # enable new panel driver as built-in
+          echo 'CONFIG_DRM_PANEL_SAMSUNG_S6D7AA0X62_BV050HDM=y' >> .config
+          make ARCH=arm64 LLVM=1 olddefconfig
+          grep -E 'CONFIG_DRM_PANEL_SAMSUNG_S6D7AA0X62_BV050HDM|CONFIG_DRM_MSM=|CONFIG_DRM_PANEL_MSM8916_GENERATED' .config
+
+      - name: Build kernel
+        run: |
+          cd "$HOME/kernel"
+          make -j4 ARCH=arm64 LLVM=1 HOSTLDFLAGS="-fuse-ld=lld" KBUILD_BUILD_VERSION=8 \
+            dtbs Image.gz 2>&1 | tee build.log | tail -40
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p "$HOME/out"
+          cd "$HOME/kernel"
+          ls -la arch/arm64/boot/Image.gz
+          cp arch/arm64/boot/Image.gz "$HOME/out/vmlinuz"
+          cp arch/arm64/boot/dts/qcom/msm8916-samsung-on7.dtb "$HOME/out/msm8916-samsung-on7.dtb"
+          echo "=== on7 dtb display nodes check ==="
+          strings "$HOME/out/msm8916-samsung-on7.dtb" | grep -iE 's6d7aa0x62|panel|mdss_dsi0' | head -10
+          ls -lah "$HOME/out/"
+
+      - name: Upload kernel
+        uses: actions/upload-artifact@v4
+        with:
+          name: on7-kernel-panel
+          path: /home/runner/out/*
+          retention-days: 90
+          if-no-files-found: error
