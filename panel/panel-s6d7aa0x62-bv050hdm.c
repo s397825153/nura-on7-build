@@ -4,9 +4,9 @@
 //   Copyright (c) 2013, The Linux Foundation. All rights reserved. (FIXME)
 
 #include <linux/delay.h>
-#include <linux/device-id/of.h>
 #include <linux/gpio/consumer.h>
 #include <linux/module.h>
+#include <linux/of.h>
 #include <linux/regulator/consumer.h>
 
 #include <video/mipi_display.h>
@@ -19,19 +19,14 @@
 struct s6d7aa0x62_bv050hdm {
 	struct drm_panel panel;
 	struct mipi_dsi_device *dsi;
-	struct regulator_bulk_data *supplies;
+	struct regulator_bulk_data supplies[2];
 	struct gpio_desc *reset_gpio;
-};
-
-static const struct regulator_bulk_data s6d7aa0x62_bv050hdm_supplies[] = {
-	{ .supply = "vdd3" },
-	{ .supply = "vci" },
 };
 
 static inline
 struct s6d7aa0x62_bv050hdm *to_s6d7aa0x62_bv050hdm(struct drm_panel *panel)
 {
-	return container_of_const(panel, struct s6d7aa0x62_bv050hdm, panel);
+	return container_of(panel, struct s6d7aa0x62_bv050hdm, panel);
 }
 
 static void s6d7aa0x62_bv050hdm_reset(struct s6d7aa0x62_bv050hdm *ctx)
@@ -46,87 +41,105 @@ static void s6d7aa0x62_bv050hdm_reset(struct s6d7aa0x62_bv050hdm *ctx)
 
 static int s6d7aa0x62_bv050hdm_on(struct s6d7aa0x62_bv050hdm *ctx)
 {
-	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
+	struct mipi_dsi_device *dsi = ctx->dsi;
+	struct device *dev = &dsi->dev;
+	int ret;
 
-	ctx->dsi->mode_flags |= MIPI_DSI_MODE_LPM;
+	dsi->mode_flags |= MIPI_DSI_MODE_LPM;
 
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf0, 0x5a, 0x5a);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf1, 0x5a, 0x5a);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xfc, 0xa5, 0xa5);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xd0, 0x00, 0x10);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb1, 0x12);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb2, 0x14, 0x22, 0x2f, 0x18);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb3, 0x11);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xba,
-				     0x03, 0x19, 0x19, 0x11, 0x03, 0x05, 0x18,
-				     0x18, 0x77);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xbc, 0x00, 0x4e, 0x0b);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc0, 0x80, 0x80, 0x30);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc1, 0x03);
-	mipi_dsi_usleep_range(&dsi_ctx, 1000, 2000);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc2, 0x00);
-	mipi_dsi_usleep_range(&dsi_ctx, 10000, 11000);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xc3, 0x40, 0x00, 0x28);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xee,
-				     0xa8, 0x00, 0x95, 0x00, 0xa8, 0x00, 0x95,
-				     0x00);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf2,
-				     0x02, 0x10, 0x10, 0xc4, 0x80);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf3,
-				     0x01, 0x93, 0x20, 0x22, 0x80, 0x05, 0x25,
-				     0x3c, 0x26, 0x00);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf7,
-				     0x01, 0x1b, 0x08, 0x0c, 0x09, 0x0d, 0x01,
-				     0x01, 0x01, 0x04, 0x06, 0x01, 0x01, 0x00,
-				     0x00, 0x1a, 0x01, 0x1b, 0x0a, 0x0e, 0x0b,
-				     0x0f, 0x01, 0x01, 0x01, 0x05, 0x07, 0x01,
-				     0x01, 0x00, 0x00, 0x1a);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xef,
-				     0x34, 0x12, 0x98, 0xba, 0x10, 0x80, 0x24,
-				     0x80, 0x80, 0x80, 0x00, 0x00, 0x00, 0x44,
-				     0xa0, 0x82, 0x00);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf6,
-				     0x60, 0x25, 0x05, 0x00, 0x00, 0x03);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xcd,
-				     0x2e, 0x2e, 0x2e, 0x2e, 0x2e, 0x2e, 0x2e,
-				     0x2e, 0x2e, 0x2e, 0x2e, 0x2e, 0x2e);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xce,
-				     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-				     0x00, 0x00, 0x00, 0x00, 0x00, 0x00);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, MIPI_DCS_WRITE_CONTROL_DISPLAY,
-				     0x2c);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, MIPI_DCS_WRITE_POWER_SAVE, 0x01);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xfa,
-				     0x01, 0x3f, 0x09, 0x0c, 0x00, 0x01, 0x06,
-				     0x04, 0x04, 0x0c, 0x10, 0x15, 0x16, 0x18,
-				     0x1c, 0x20, 0x2a);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xfb,
-				     0x01, 0x3f, 0x09, 0x0c, 0x00, 0x01, 0x06,
-				     0x04, 0x04, 0x0c, 0x10, 0x15, 0x16, 0x18,
-				     0x1c, 0x20, 0x2a);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf0, 0xa5, 0xa5);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf1, 0xa5, 0xa5);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xfc, 0x5a, 0x5a);
-	mipi_dsi_dcs_exit_sleep_mode_multi(&dsi_ctx);
-	mipi_dsi_msleep(&dsi_ctx, 120);
-	mipi_dsi_dcs_set_display_on_multi(&dsi_ctx);
-	mipi_dsi_msleep(&dsi_ctx, 20);
+	mipi_dsi_dcs_write_seq(dsi, 0xf0, 0x5a, 0x5a);
+	mipi_dsi_dcs_write_seq(dsi, 0xf1, 0x5a, 0x5a);
+	mipi_dsi_dcs_write_seq(dsi, 0xfc, 0xa5, 0xa5);
+	mipi_dsi_dcs_write_seq(dsi, 0xd0, 0x00, 0x10);
+	mipi_dsi_dcs_write_seq(dsi, 0xb1, 0x12);
+	mipi_dsi_dcs_write_seq(dsi, 0xb2, 0x14, 0x22, 0x2f, 0x18);
+	mipi_dsi_dcs_write_seq(dsi, 0xb3, 0x11);
+	mipi_dsi_dcs_write_seq(dsi, 0xba,
+			       0x03, 0x19, 0x19, 0x11, 0x03, 0x05, 0x18, 0x18,
+			       0x77);
+	mipi_dsi_dcs_write_seq(dsi, 0xbc, 0x00, 0x4e, 0x0b);
+	mipi_dsi_dcs_write_seq(dsi, 0xc0, 0x80, 0x80, 0x30);
+	mipi_dsi_dcs_write_seq(dsi, 0xc1, 0x03);
+	usleep_range(1000, 2000);
+	mipi_dsi_dcs_write_seq(dsi, 0xc2, 0x00);
+	usleep_range(10000, 11000);
+	mipi_dsi_dcs_write_seq(dsi, 0xc3, 0x40, 0x00, 0x28);
+	mipi_dsi_dcs_write_seq(dsi, 0xee,
+			       0xa8, 0x00, 0x95, 0x00, 0xa8, 0x00, 0x95, 0x00);
+	mipi_dsi_dcs_write_seq(dsi, 0xf2, 0x02, 0x10, 0x10, 0xc4, 0x80);
+	mipi_dsi_dcs_write_seq(dsi, 0xf3,
+			       0x01, 0x93, 0x20, 0x22, 0x80, 0x05, 0x25, 0x3c,
+			       0x26, 0x00);
+	mipi_dsi_dcs_write_seq(dsi, 0xf7,
+			       0x01, 0x1b, 0x08, 0x0c, 0x09, 0x0d, 0x01, 0x01,
+			       0x01, 0x04, 0x06, 0x01, 0x01, 0x00, 0x00, 0x1a,
+			       0x01, 0x1b, 0x0a, 0x0e, 0x0b, 0x0f, 0x01, 0x01,
+			       0x01, 0x05, 0x07, 0x01, 0x01, 0x00, 0x00, 0x1a);
+	mipi_dsi_dcs_write_seq(dsi, 0xef,
+			       0x34, 0x12, 0x98, 0xba, 0x10, 0x80, 0x24, 0x80,
+			       0x80, 0x80, 0x00, 0x00, 0x00, 0x44, 0xa0, 0x82,
+			       0x00);
+	mipi_dsi_dcs_write_seq(dsi, 0xf6, 0x60, 0x25, 0x05, 0x00, 0x00, 0x03);
+	mipi_dsi_dcs_write_seq(dsi, 0xcd,
+			       0x2e, 0x2e, 0x2e, 0x2e, 0x2e, 0x2e, 0x2e, 0x2e,
+			       0x2e, 0x2e, 0x2e, 0x2e, 0x2e);
+	mipi_dsi_dcs_write_seq(dsi, 0xce,
+			       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+			       0x00, 0x00, 0x00, 0x00, 0x00);
+	mipi_dsi_dcs_write_seq(dsi, MIPI_DCS_WRITE_CONTROL_DISPLAY, 0x2c);
+	mipi_dsi_dcs_write_seq(dsi, MIPI_DCS_WRITE_POWER_SAVE, 0x01);
+	mipi_dsi_dcs_write_seq(dsi, 0xfa,
+			       0x01, 0x3f, 0x09, 0x0c, 0x00, 0x01, 0x06, 0x04,
+			       0x04, 0x0c, 0x10, 0x15, 0x16, 0x18, 0x1c, 0x20,
+			       0x2a);
+	mipi_dsi_dcs_write_seq(dsi, 0xfb,
+			       0x01, 0x3f, 0x09, 0x0c, 0x00, 0x01, 0x06, 0x04,
+			       0x04, 0x0c, 0x10, 0x15, 0x16, 0x18, 0x1c, 0x20,
+			       0x2a);
+	mipi_dsi_dcs_write_seq(dsi, 0xf0, 0xa5, 0xa5);
+	mipi_dsi_dcs_write_seq(dsi, 0xf1, 0xa5, 0xa5);
+	mipi_dsi_dcs_write_seq(dsi, 0xfc, 0x5a, 0x5a);
 
-	return dsi_ctx.accum_err;
+	ret = mipi_dsi_dcs_exit_sleep_mode(dsi);
+	if (ret < 0) {
+		dev_err(dev, "Failed to exit sleep mode: %d\n", ret);
+		return ret;
+	}
+	msleep(120);
+
+	ret = mipi_dsi_dcs_set_display_on(dsi);
+	if (ret < 0) {
+		dev_err(dev, "Failed to set display on: %d\n", ret);
+		return ret;
+	}
+	msleep(20);
+
+	return 0;
 }
 
 static int s6d7aa0x62_bv050hdm_off(struct s6d7aa0x62_bv050hdm *ctx)
 {
-	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
+	struct mipi_dsi_device *dsi = ctx->dsi;
+	struct device *dev = &dsi->dev;
+	int ret;
 
-	ctx->dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
+	dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
 
-	mipi_dsi_dcs_set_display_off_multi(&dsi_ctx);
-	mipi_dsi_usleep_range(&dsi_ctx, 10000, 11000);
-	mipi_dsi_dcs_enter_sleep_mode_multi(&dsi_ctx);
-	mipi_dsi_msleep(&dsi_ctx, 120);
+	ret = mipi_dsi_dcs_set_display_off(dsi);
+	if (ret < 0) {
+		dev_err(dev, "Failed to set display off: %d\n", ret);
+		return ret;
+	}
+	usleep_range(10000, 11000);
 
-	return dsi_ctx.accum_err;
+	ret = mipi_dsi_dcs_enter_sleep_mode(dsi);
+	if (ret < 0) {
+		dev_err(dev, "Failed to enter sleep mode: %d\n", ret);
+		return ret;
+	}
+	msleep(120);
+
+	return 0;
 }
 
 static int s6d7aa0x62_bv050hdm_prepare(struct drm_panel *panel)
@@ -135,7 +148,7 @@ static int s6d7aa0x62_bv050hdm_prepare(struct drm_panel *panel)
 	struct device *dev = &ctx->dsi->dev;
 	int ret;
 
-	ret = regulator_bulk_enable(ARRAY_SIZE(s6d7aa0x62_bv050hdm_supplies), ctx->supplies);
+	ret = regulator_bulk_enable(ARRAY_SIZE(ctx->supplies), ctx->supplies);
 	if (ret < 0) {
 		dev_err(dev, "Failed to enable regulators: %d\n", ret);
 		return ret;
@@ -147,7 +160,7 @@ static int s6d7aa0x62_bv050hdm_prepare(struct drm_panel *panel)
 	if (ret < 0) {
 		dev_err(dev, "Failed to initialize panel: %d\n", ret);
 		gpiod_set_value_cansleep(ctx->reset_gpio, 1);
-		regulator_bulk_disable(ARRAY_SIZE(s6d7aa0x62_bv050hdm_supplies), ctx->supplies);
+		regulator_bulk_disable(ARRAY_SIZE(ctx->supplies), ctx->supplies);
 		return ret;
 	}
 
@@ -165,7 +178,7 @@ static int s6d7aa0x62_bv050hdm_unprepare(struct drm_panel *panel)
 		dev_err(dev, "Failed to un-initialize panel: %d\n", ret);
 
 	gpiod_set_value_cansleep(ctx->reset_gpio, 1);
-	regulator_bulk_disable(ARRAY_SIZE(s6d7aa0x62_bv050hdm_supplies), ctx->supplies);
+	regulator_bulk_disable(ARRAY_SIZE(ctx->supplies), ctx->supplies);
 
 	return 0;
 }
@@ -203,18 +216,16 @@ static int s6d7aa0x62_bv050hdm_probe(struct mipi_dsi_device *dsi)
 	struct s6d7aa0x62_bv050hdm *ctx;
 	int ret;
 
-	ctx = devm_drm_panel_alloc(dev, struct s6d7aa0x62_bv050hdm, panel,
-				   &s6d7aa0x62_bv050hdm_panel_funcs,
-				   DRM_MODE_CONNECTOR_DSI);
-	if (IS_ERR(ctx))
-		return PTR_ERR(ctx);
+	ctx = devm_kzalloc(dev, sizeof(*ctx), GFP_KERNEL);
+	if (!ctx)
+		return -ENOMEM;
 
-	ret = devm_regulator_bulk_get_const(dev,
-					    ARRAY_SIZE(s6d7aa0x62_bv050hdm_supplies),
-					    s6d7aa0x62_bv050hdm_supplies,
-					    &ctx->supplies);
+	ctx->supplies[0].supply = "vdd3";
+	ctx->supplies[1].supply = "vci";
+	ret = devm_regulator_bulk_get(dev, ARRAY_SIZE(ctx->supplies),
+				      ctx->supplies);
 	if (ret < 0)
-		return ret;
+		return dev_err_probe(dev, ret, "Failed to get regulators\n");
 
 	ctx->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
 	if (IS_ERR(ctx->reset_gpio))
@@ -230,13 +241,31 @@ static int s6d7aa0x62_bv050hdm_probe(struct mipi_dsi_device *dsi)
 			  MIPI_DSI_MODE_NO_EOT_PACKET |
 			  MIPI_DSI_MODE_VIDEO_NO_HBP;
 
+	drm_panel_init(&ctx->panel, dev, &s6d7aa0x62_bv050hdm_panel_funcs,
+		       DRM_MODE_CONNECTOR_DSI);
 	ctx->panel.prepare_prev_first = true;
 
-	ret = devm_drm_panel_add(dev, &ctx->panel);
-	if (ret)
-		return ret;
+	drm_panel_add(&ctx->panel);
 
-	return devm_mipi_dsi_attach(dev, dsi);
+	ret = mipi_dsi_attach(dsi);
+	if (ret < 0) {
+		drm_panel_remove(&ctx->panel);
+		return dev_err_probe(dev, ret, "Failed to attach to DSI host\n");
+	}
+
+	return 0;
+}
+
+static void s6d7aa0x62_bv050hdm_remove(struct mipi_dsi_device *dsi)
+{
+	struct s6d7aa0x62_bv050hdm *ctx = mipi_dsi_get_drvdata(dsi);
+	int ret;
+
+	ret = mipi_dsi_detach(dsi);
+	if (ret < 0)
+		dev_err(&dsi->dev, "Failed to detach from DSI host: %d\n", ret);
+
+	drm_panel_remove(&ctx->panel);
 }
 
 static const struct of_device_id s6d7aa0x62_bv050hdm_of_match[] = {
@@ -247,6 +276,7 @@ MODULE_DEVICE_TABLE(of, s6d7aa0x62_bv050hdm_of_match);
 
 static struct mipi_dsi_driver s6d7aa0x62_bv050hdm_driver = {
 	.probe = s6d7aa0x62_bv050hdm_probe,
+	.remove = s6d7aa0x62_bv050hdm_remove,
 	.driver = {
 		.name = "panel-s6d7aa0x62-bv050hdm",
 		.of_match_table = s6d7aa0x62_bv050hdm_of_match,
